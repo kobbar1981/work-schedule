@@ -1016,7 +1016,7 @@
         const MANAGER = '__manager__';
         // מספר גרסה: מקדמים אותו בכל גרסה חדשה, כדי שמשתמשים עם האפליקציה פתוחה יקבלו הודעת רענון
         // הוראה לכל מי שעורך את הקובץ (כולל Claude): בכל שינוי ב-index.html יש להעלות את מספר הגרסה ב-1 (v12 -> v13 וכן הלאה)
-        const APP_VERSION = 'v42';
+        const APP_VERSION = 'v43';
         const ARCHIVE_KEEP = 6;   // כמה שבועות נשמרים בארכיון
 
         // ===== הפרדה בין מסעדות/עסקים שונים על גבי אותו פרויקט Firebase =====
@@ -2282,7 +2282,7 @@
                         ? `<button class="ws-mini" disabled style="background:#27ae60">המנהל ענה: ${esc(todayReq.mode === 'scheduled' ? 'בשעה שנקבעה' : todayReq.time)}</button>`
                         : `<button class="ws-mini" disabled style="background:#9aa0a6">נשלח, ממתין למנהל</button>`);
                 h += `<div class="ws-card"><h3>זמין/ה להגיע</h3><div class="ws-row"><span class="ws-note">אם אתה/את פנוי/ה להגיע היום (למשל להקדים), סמנ/י והמנהל יענה באיזו שעה.</span><span>${btn}</span></div>`;
-                comeReqs.filter(r => r.name === me && r.createdAt > Date.now() - 7 * 86400000).sort((a, b) => b.createdAt - a.createdAt).forEach(r => {
+                comeReqs.filter(r => r.name === me && r.ymd === ymd(israelNow())).sort((a, b) => b.createdAt - a.createdAt).forEach(r => {
                     h += `<div class="ws-row"><span>${esc(fmtDM(parseYmd(r.ymd)))}: ${r.status === 'answered' ? (r.mode === 'scheduled' ? '<b>להגיע בשעה שנקבעה</b>' : 'להגיע בשעה <b>' + esc(r.time) + '</b>') : '<span class="ws-note">ממתין לתשובת המנהל</span>'}</span></div>`;
                 });
                 h += `</div>`;
