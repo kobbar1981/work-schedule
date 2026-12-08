@@ -1016,7 +1016,7 @@
         const MANAGER = '__manager__';
         // מספר גרסה: מקדמים אותו בכל גרסה חדשה, כדי שמשתמשים עם האפליקציה פתוחה יקבלו הודעת רענון
         // הוראה לכל מי שעורך את הקובץ (כולל Claude): בכל שינוי ב-index.html יש להעלות את מספר הגרסה ב-1 (v12 -> v13 וכן הלאה)
-        const APP_VERSION = 'v43';
+        const APP_VERSION = 'v44';
         const ARCHIVE_KEEP = 6;   // כמה שבועות נשמרים בארכיון
 
         // ===== הפרדה בין מסעדות/עסקים שונים על גבי אותו פרויקט Firebase =====
@@ -2414,6 +2414,31 @@
             } catch (e) { console.error(e); notify('שגיאה בשליחה'); }
         };
 
+        // בקשת "זמין/ה להגיע" שלא נענתה נמחקת בסוף היום (המנהל מוחק; אם החוקים חוסמים מחיקה - מסמן "פגה")
+        const _comeExpiryWritten = new Set();
+        let _comeExpiryTimer = null;
+        function checkComeExpiry() {
+            if (_comeExpiryTimer) { clearTimeout(_comeExpiryTimer); _comeExpiryTimer = null; }
+            const today = ymd(israelNow());
+            if (managerScreenActive) {
+                comeReqs.filter(r => r.status === 'pending' && r.ymd < today && !_comeExpiryWritten.has(r.id)).forEach(r => {
+                    _comeExpiryWritten.add(r.id);
+                    deleteDoc(doc(getComeCollection(), r.id)).catch(err => {
+                        if (err && err.code === 'permission-denied') {
+                            setDoc(doc(getComeCollection(), r.id), { status: 'expired', updatedAt: Date.now() }, { merge: true })
+                                .catch(e2 => { console.error('expire come', e2); _comeExpiryWritten.delete(r.id); });
+                        } else { console.error('delete come', err); _comeExpiryWritten.delete(r.id); }
+                    });
+                });
+            }
+            // חצות ישראל הבאה: מריצים שוב כדי שבקשה שלא נענתה תימחק בדיוק בסוף היום גם כשהאפליקציה פתוחה
+            const mid = israelNow(); mid.setDate(mid.getDate() + 1); mid.setHours(0, 0, 30, 0);
+            _comeExpiryTimer = setTimeout(() => {
+                _comeExpiryTimer = null;
+                try { checkComeExpiry(); scheduleRender(renderEmployeeExtras); scheduleRender(renderManagerExtras); } catch (err) { console.error(err); }
+            }, Math.min(Math.max(mid.getTime() - israelNow().getTime(), 1000), 12 * 3600 * 1000));
+        }
+
         let drinkSending = false;
         // רישומי שתיה שלא הוכרע אם נשמרו (לפי עובד). אותו מזהה (op) נשמר עד שהשרת מאשר שנשמר: מזהה אחד לא יכול להיווצר פעמיים,
         // לכן ניסיון חוזר לא מכפיל רישום. אין תפוגה אוטומטית: רישום לא ברור לא נזרק ולא מוחלף במזהה חדש.
@@ -2610,7 +2635,7 @@
             }
 
             // זמין/ה להגיע: בקשות ממתינות
-            const comePending = comeReqs.filter(r => r.status === 'pending').sort((a, b) => a.createdAt - b.createdAt);
+            const comePending = comeReqs.filter(r => r.status === 'pending' && r.ymd >= ymd(israelNow())).sort((a, b) => a.createdAt - b.createdAt);   // בקשה שלא נענתה מסתתרת בסוף היום; הסריקה גם מוחקת אותה
             if (comePending.length) {
                 h += `<div class="ws-card"><h3>זמינים להגיע (${comePending.length})</h3>`;
                 comePending.forEach(r => {
@@ -2708,6 +2733,7 @@
             if (notifGranted()) registerPush(MANAGER, true);
             // ההאזנות מתחילות לפני שהמסך פעיל, אז הסריקה הראשונה מדלגת על כתיבה — מריצים שוב כאן
             try { checkSwapExpiry(); } catch (e) { console.error(e); }
+            try { checkComeExpiry(); } catch (e) { console.error(e); }
             renderManagerExtras();
         }
 
@@ -3188,6 +3214,7 @@
                 if (comeRef) sub('come', comeRef, (snap) => {
                     comeReqs = [];
                     snap.forEach(d => comeReqs.push({ id: d.id, ...d.data() }));
+                    try { checkComeExpiry(); } catch (e) { console.error(e); }
                     scheduleRender(renderEmployeeExtras);
                     scheduleRender(renderManagerExtras);
                 }, true);
@@ -3474,7 +3501,7 @@
         }
         setTimeout(checkForNewVersion, 8000);
         setInterval(checkForNewVersion, 10 * 60 * 1000);
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkForNewVersion(); try { checkSwapExpiry(); } catch (e) {} } });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkForNewVersion(); try { checkSwapExpiry(); } catch (e) {} try { checkComeExpiry(); } catch (e) {} } });
 
         function getShiftHours(dayIdx, shiftType) {
             return hoursFromTimes(publishedTimes, dayIdx, shiftType);
